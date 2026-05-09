@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>다각형 넓이 완전정복</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --grid-size: 40px; 
+            --grid-color: #e2e8f0;
+        }
+        body { font-family: 'Nanum Gothic', sans-serif; background-color: #f8fafc; overflow: hidden; }
+        
+        /* 모눈종이 배경 - 정사각형 격자 */
+        .grid-bg {
+            background-color: #ffffff;
+            background-image: 
+                linear-gradient(var(--grid-color) 1px, transparent 1px),
+                linear-gradient(90deg, var(--grid-color) 1px, transparent 1px);
+            background-size: var(--grid-size) var(--grid-size);
+            background-position: -1px -1px;
+        }
+
+        /* 도형 요소 스타일 - 투명도 40% 적용 */
+        .shape-element {
+            cursor: move;
+            transition: stroke-width 0.2s, filter 0.2s;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.1));
+            fill-opacity: 0.4; 
+            transform-box: fill-box;
+            transform-origin: center;
+        }
+        .selected { 
+            stroke: #3b82f6 !important; 
+            stroke-width: 4px !important; 
+            filter: drop-shadow(0 0 12px rgba(59,130,246,0.5)); 
+        }
+        
+        .tool-btn { transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+        .tool-btn:active { transform: scale(0.95); }
+        
+        #toast {
+            position: fixed;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 100;
+        }
+        #toast.show { transform: translateX(-50%) translateY(0); }
+    </style>
+</head>
+<body class="h-screen flex flex-col">
+
+<header class="bg-white border-b p-4 flex justify-between items-center shadow-sm z-20">
+    <div class="flex items-center gap-3">
+        <div class="bg-blue-600 text-white p-2 rounded-xl shadow-md">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+            </svg>
+        </div>
+        <div>
+            <h1 class="text-lg font-extrabold text-slate-800">다각형 넓이 완전정복</h1>
+            <p class="text-[11px] text-slate-500 font-bold uppercase tracking-tight">도형을 자르고 맞춰보며 넓이를 구해요!</p>
+        </div>
+    </div>
+    <div class="flex gap-2">
+        <button onclick="undo()" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-full text-sm font-bold hover:bg-slate-200 transition flex items-center gap-1 border border-slate-200">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" /></svg>
+            실행 취소
+        </button>
+        <button onclick="clearCanvas()" class="px-4 py-2 bg-rose-50 text-rose-600 rounded-full text-sm font-bold hover:bg-rose-100 transition border border-rose-100">모두 지우기</button>
+    </div>
+</header>
+
+<main class="flex-1 relative flex overflow-hidden">
+    <aside class="w-72 bg-white border-r p-5 flex flex-col gap-6 z-10 shadow-xl overflow-y-auto">
+        <div>
+            <p class="text-[11px] font-black text-slate-400 mb-3 uppercase tracking-widest text-center">도형 꺼내기</p>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="addShape('parallelogram')" class="tool-btn flex flex-col items-center p-3 bg-blue-50 text-blue-700 rounded-2xl hover:bg-blue-100 border border-blue-100">
+                    <span class="text-2xl mb-1">▱</span>
+                    <span class="text-[11px] font-bold">평행사변형</span>
+                </button>
+                <button onclick="addShape('triangle')" class="tool-btn flex flex-col items-center p-3 bg-emerald-50 text-emerald-700 rounded-2xl hover:bg-emerald-100 border border-emerald-100">
+                    <span class="text-2xl mb-1">▲</span>
+                    <span class="text-[11px] font-bold">삼각형</span>
+                </button>
+                <button onclick="addShape('rhombus')" class="tool-btn flex flex-col items-center p-3 bg-violet-50 text-violet-700 rounded-2xl hover:bg-violet-100 border border-violet-100">
+                    <span class="text-2xl mb-1">◆</span>
+                    <span class="text-[11px] font-bold">마름모</span>
+                </button>
+                <button onclick="addShape('trapezoid')" class="tool-btn flex flex-col items-center p-3 bg-amber-50 text-amber-700 rounded-2xl hover:bg-amber-100 border border-amber-100">
+                    <span class="text-2xl mb-1">⏢</span>
+                    <span class="text-[11px] font-bold">사다리꼴</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="pt-4 border-t border-slate-100 space-y-2">
+            <p class="text-[11px] font-black text-slate-400 mb-3 uppercase tracking-widest text-center">조작하기</p>
+            <button id="moveModeBtn" onclick="setMode('move')" class="w-full p-4 bg-blue-600 text-white rounded-2xl font-bold flex justify-between items-center shadow-md">
+                <span>이동 및 선택</span>
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5" /></svg>
+            </button>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="rotateSelected()" class="p-3 bg-white border border-blue-200 text-blue-700 rounded-2xl font-bold text-xs flex flex-col items-center gap-1 hover:bg-blue-50 transition shadow-sm">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581" /></svg>
+                    <span>90° 회전</span>
+                </button>
+                <button onclick="flipSelected()" class="p-3 bg-white border border-indigo-200 text-indigo-700 rounded-2xl font-bold text-xs flex flex-col items-center gap-1 hover:bg-indigo-50 transition shadow-sm">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h8m0 0l-3-3m3 3l-3 3m-8 7h8m0 0l-3-3m3 3l-3 3" /></svg>
+                    <span>좌우 반전</span>
+                </button>
+            </div>
+            <button id="cutModeBtn" onclick="toggleCutMode()" class="w-full p-4 bg-white border border-rose-200 text-rose-700 rounded-2xl font-bold flex justify-between items-center hover:bg-rose-50 transition shadow-sm">
+                <span>도형 자르기 (가위)</span>
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.121 14.121L19 19m-7-7l7-7" /></svg>
+            </button>
+            <button onclick="deleteSelected()" class="w-full p-3 bg-white border border-slate-200 text-slate-400 rounded-2xl font-bold text-sm hover:text-rose-600 hover:border-rose-200 transition">
+                선택한 조각 삭제
+            </button>
+        </div>
+
+        <div class="mt-auto bg-slate-50 p-4 rounded-2xl border border-slate-100">
+            <p class="text-[12px] text-slate-600 leading-relaxed font-medium">
+                💡 <b>학습 가이드</b><br>
+                도형을 자른 뒤, <b>반전</b>시키거나 <b>90도 회전</b>시켜 보세요! 조각들을 빈틈없이 이어 붙여 직사각형을 만들 수 있나요?
+            </p>
+        </div>
+    </aside>
+
+    <section class="flex-1 relative grid-bg" id="workspace">
+        <svg id="mainSvg" class="w-full h-full">
+            <g id="shapesGroup"></g>
+            <line id="cutLine" stroke="#f43f5e" stroke-width="3" stroke-dasharray="8,4" visibility="hidden" />
+        </svg>
+    </section>
+</main>
+
+<div id="toast" class="bg-slate-800 text-white px-6 py-3 rounded-full shadow-2xl font-bold text-sm"></div>
+
+<script>
+    const mainSvg = document.getElementById('mainSvg');
+    const shapesGroup = document.getElementById('shapesGroup');
+    const cutLine = document.getElementById('cutLine');
+    const toast = document.getElementById('toast');
+
+    const GRID_SIZE = 40; 
+    let mode = 'move';    
+    let shapes = [];      
+    let historyStack = []; 
+    const MAX_HISTORY = 20;
+
+    let selectedShapeId = null;
+    let isDragging = false;
+    let dragTarget = null;
+    let startX, startY;
+    let cutStart = null;
+
+    window.onload = () => {
+        const saved = localStorage.getItem('polygon_master_v3');
+        if (saved) {
+            shapes = JSON.parse(saved);
+            renderShapes();
+        }
+    };
+
+    function pushHistory() {
+        historyStack.push(JSON.stringify(shapes));
+        if (historyStack.length > MAX_HISTORY) historyStack.shift();
+    }
+
+    function undo() {
+        if (historyStack.length === 0) {
+            showToast('더 이상 되돌릴 작업이 없어요!');
+            return;
+        }
+        const lastState = historyStack.pop();
+        shapes = JSON.parse(lastState);
+        selectedShapeId = null;
+        renderShapes();
+        saveState();
+        showToast('이전 단계로 되돌렸습니다.');
+    }
+
+    function addShape(type) {
+        pushHistory();
+        setMode('move');
+        const id = Date.now();
+        let points = [];
+        let color = '';
+        
+        switch(type) {
+            case 'parallelogram':
+                points = [[0,0], [160,0], [240,120], [80,120]];
+                color = '#dbeafe'; 
+                break;
+            case 'triangle':
+                points = [[0,120], [120,0], [240,120]];
+                color = '#d1fae5'; 
+                break;
+            case 'rhombus':
+                points = [[80,0], [160,80], [80,160], [0,80]];
+                color = '#ede9fe'; 
+                break;
+            case 'trapezoid':
+                points = [[40,0], [120,0], [160,120], [0,120]];
+                color = '#fef3c7'; 
+                break;
+        }
+
+        shapes.push({
+            id, type, points, color, 
+            x: GRID_SIZE * 4, y: GRID_SIZE * 4, 
+            rotation: 0, flipped: false, stroke: '#475569'
+        });
+        
+        selectedShapeId = id;
+        renderShapes();
+        saveState();
+    }
+
+    function renderShapes() {
+        shapesGroup.innerHTML = '';
+        shapes.forEach(shape => {
+            const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+            // 위치와 회전 적용
+            g.setAttribute("transform", `translate(${shape.x}, ${shape.y}) rotate(${shape.rotation})`);
+            
+            const polygon = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+            const pointsStr = shape.points.map(p => p.join(',')).join(' ');
+            polygon.setAttribute("points", pointsStr);
+            polygon.setAttribute("fill", shape.color);
+            polygon.setAttribute("stroke", shape.stroke);
+            polygon.setAttribute("stroke-width", "2");
+            
+            // 클래스와 좌우 반전 스타일 적용 (CSS transform 사용)
+            polygon.setAttribute("class", "shape-element " + (selectedShapeId === shape.id ? 'selected' : ''));
+            polygon.style.transform = `scaleX(${shape.flipped ? -1 : 1})`;
+
+            g.addEventListener('mousedown', (e) => {
+                if (mode === 'move') {
+                    e.stopPropagation();
+                    pushHistory(); 
+                    isDragging = true;
+                    selectedShapeId = shape.id;
+                    dragTarget = shape;
+                    const pt = getSVGPoint(e);
+                    startX = pt.x - shape.x;
+                    startY = pt.y - shape.y;
+                    renderShapes();
+                }
+            });
+
+            g.appendChild(polygon);
+            shapesGroup.appendChild(g);
+        });
+    }
+
+    function rotateSelected() {
+        if (!selectedShapeId) { showToast('회전할 조각을 먼저 선택해주세요.'); return; }
+        pushHistory();
+        const shape = shapes.find(s => s.id === selectedShapeId);
+        if (shape) {
+            shape.rotation = (shape.rotation + 90) % 360;
+            renderShapes();
+            saveState();
+        }
+    }
+
+    function flipSelected() {
+        if (!selectedShapeId) { showToast('반전할 조각을 먼저 선택해주세요.'); return; }
+        pushHistory();
+        const shape = shapes.find(s => s.id === selectedShapeId);
+        if (shape) {
+            shape.flipped = !shape.flipped;
+            renderShapes();
+            saveState();
+            showToast(shape.flipped ? '좌우가 반전되었습니다.' : '원래 방향으로 돌아왔습니다.');
+        }
+    }
+
+    function deleteSelected() {
+        if (!selectedShapeId) return;
+        pushHistory();
+        shapes = shapes.filter(s => s.id !== selectedShapeId);
+        selectedShapeId = null;
+        renderShapes();
+        saveState();
+    }
+
+    function setMode(newMode) {
+        mode = newMode;
+        const mBtn = document.getElementById('moveModeBtn');
+        const cBtn = document.getElementById('cutModeBtn');
+        if(mode === 'move') {
+            mBtn.className = 'w-full p-4 bg-blue-600 text-white rounded-2xl font-bold flex justify-between items-center shadow-md';
+            cBtn.className = 'w-full p-4 bg-white border border-rose-200 text-rose-700 rounded-2xl font-bold flex justify-between items-center hover:bg-rose-50 transition shadow-sm';
+            mainSvg.style.cursor = 'default';
+        } else {
+            cBtn.className = 'w-full p-4 bg-rose-600 text-white rounded-2xl font-bold flex justify-between items-center shadow-md';
+            mBtn.className = 'w-full p-4 bg-white border border-blue-200 text-blue-700 rounded-2xl font-bold flex justify-between items-center hover:bg-blue-50 transition shadow-sm';
+            mainSvg.style.cursor = 'crosshair';
+            showToast('가위 모드: 도형 위를 드래그하여 자르세요.');
+        }
+    }
+
+    function toggleCutMode() {
+        mode === 'cut' ? setMode('move') : setMode('cut');
+    }
+
+    function getSVGPoint(e) {
+        const pt = mainSvg.createSVGPoint();
+        pt.x = e.clientX; pt.y = e.clientY;
+        return pt.matrixTransform(mainSvg.getScreenCTM().inverse());
+    }
+
+    mainSvg.addEventListener('mousedown', (e) => {
+        if (mode === 'cut') {
+            const pt = getSVGPoint(e);
+            cutStart = pt;
+            cutLine.setAttribute('x1', pt.x); cutLine.setAttribute('y1', pt.y);
+            cutLine.setAttribute('x2', pt.x); cutLine.setAttribute('y2', pt.y);
+            cutLine.setAttribute('visibility', 'visible');
+        } else {
+            selectedShapeId = null;
+            renderShapes();
+        }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        const pt = getSVGPoint(e);
+        if (isDragging && dragTarget) {
+            dragTarget.x = Math.round((pt.x - startX) / GRID_SIZE) * GRID_SIZE;
+            dragTarget.y = Math.round((pt.y - startY) / GRID_SIZE) * GRID_SIZE;
+            renderShapes();
+        } else if (cutStart) {
+            cutLine.setAttribute('x2', pt.x); cutLine.setAttribute('y2', pt.y);
+        }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+        if (cutStart) {
+            processCut(cutStart, getSVGPoint(e));
+            cutStart = null;
+            cutLine.setAttribute('visibility', 'hidden');
+        }
+        if (isDragging) {
+            isDragging = false;
+            dragTarget = null;
+            saveState();
+        }
+    });
+
+    function processCut(p1, p2) {
+        let newShapes = [];
+        let splitOccurred = false;
+
+        shapes.forEach(shape => {
+            const localP1 = toLocal(p1, shape);
+            const localP2 = toLocal(p2, shape);
+            const result = splitPolygon(shape.points, localP1, localP2);
+            
+            if (result.length > 1) {
+                if(!splitOccurred) pushHistory(); 
+                splitOccurred = true;
+                result.forEach((newPoints, idx) => {
+                    newShapes.push({
+                        ...shape,
+                        id: Date.now() + Math.random(),
+                        points: newPoints,
+                        x: shape.x + (idx * 20), 
+                        y: shape.y + (idx * 20)
+                    });
+                });
+            } else {
+                newShapes.push(shape);
+            }
+        });
+
+        if (splitOccurred) {
+            shapes = newShapes;
+            selectedShapeId = null;
+            renderShapes();
+            showToast('도형이 조각났습니다!');
+        }
+    }
+
+    // 좌표 변환: 반전(flipped) 상태를 고려하여 계산
+    function toLocal(p, shape) {
+        const rad = -shape.rotation * Math.PI / 180;
+        let dx = p.x - shape.x;
+        let dy = p.y - shape.y;
+        
+        // 1. 회전 복구
+        let lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+        let ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+        
+        // 2. 반전 복구: polygon이 transform-origin:center로 반전되므로 
+        // 바운딩 박스 중심을 기준으로 x좌표를 반전시켜야 함 (간략화를 위해 중심을 0으로 가정)
+        if (shape.flipped) {
+            // 실제 정확한 좌표는 바운딩박스 계산이 필요하지만, 
+            // 캔버스상의 직관적 자르기를 위해 localX를 반전함
+            const xs = shape.points.map(pt => pt[0]);
+            const centerX = (Math.min(...xs) + Math.max(...xs)) / 2;
+            lx = centerX - (lx - centerX);
+        }
+        
+        return { x: lx, y: ly };
+    }
+
+    function splitPolygon(poly, p1, p2) {
+        let intersections = [];
+        for (let i = 0; i < poly.length; i++) {
+            const a = {x: poly[i][0], y: poly[i][1]};
+            const b = {x: poly[(i+1)%poly.length][0], y: poly[(i+1)%poly.length][1]};
+            const intersect = getLineIntersection(p1, p2, a, b);
+            if (intersect) intersections.push({pos: intersect, afterIndex: i});
+        }
+        if (intersections.length >= 2) {
+            const i1 = intersections[0]; const i2 = intersections[1];
+            const part1 = [[i1.pos.x, i1.pos.y]];
+            for (let i = (i1.afterIndex + 1) % poly.length; i !== (i2.afterIndex + 1) % poly.length; i = (i + 1) % poly.length) part1.push(poly[i]);
+            part1.push([i2.pos.x, i2.pos.y]);
+            const part2 = [[i2.pos.x, i2.pos.y]];
+            for (let i = (i2.afterIndex + 1) % poly.length; i !== (i1.afterIndex + 1) % poly.length; i = (i + 1) % poly.length) part2.push(poly[i]);
+            part2.push([i1.pos.x, i1.pos.y]);
+            return [part1, part2];
+        }
+        return [poly];
+    }
+
+    function getLineIntersection(p1, p2, p3, p4) {
+        const den = (p1.x - p2.x) * (p3.y - p4.y) - (p1.y - p2.y) * (p3.x - p4.x);
+        if (den === 0) return null;
+        const t = ((p1.x - p3.x) * (p3.y - p4.y) - (p1.y - p3.y) * (p3.x - p4.x)) / den;
+        const u = -((p1.x - p2.x) * (p1.y - p3.y) - (p1.y - p2.y) * (p1.x - p3.x)) / den;
+        if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return { x: p1.x + t * (p2.x - p1.x), y: p1.y + t * (p2.y - p1.y) };
+        return null;
+    }
+
+    function clearCanvas() {
+        pushHistory();
+        shapes = [];
+        selectedShapeId = null;
+        renderShapes();
+        saveState();
+        showToast('모든 도형을 지웠습니다.');
+    }
+
+    function saveState() {
+        localStorage.setItem('polygon_master_v3', JSON.stringify(shapes));
+    }
+
+    function showToast(msg) {
+        toast.innerText = msg;
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 2000);
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if (e.ctrlKey && e.key === 'z') undo();
+    });
+</script>
+</body>
+</html>
